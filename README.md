@@ -22,13 +22,13 @@ Clone the repository into the personal Codex skills directory.
 PowerShell:
 
 ```powershell
-git clone https://github.com/1w1016/microeco-amplicon-analysis.git "$HOME\.codex\skills\microeco-amplicon-analysis"
+git clone https://github.com/Zengjia12/microeco-amplicon-analysis.git "$HOME\.codex\skills\microeco-amplicon-analysis"
 ```
 
 macOS/Linux:
 
 ```bash
-git clone https://github.com/1w1016/microeco-amplicon-analysis.git "$HOME/.codex/skills/microeco-amplicon-analysis"
+git clone https://github.com/Zengjia12/microeco-amplicon-analysis.git "$HOME/.codex/skills/microeco-amplicon-analysis"
 ```
 
 Start a new Codex turn after installation, then invoke:
