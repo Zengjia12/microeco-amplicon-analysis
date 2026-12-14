@@ -1,0 +1,4 @@
+interface:
+  display_name: "Microeco Amplicon Analysis"
+  short_description: "Reproducible microeco amplicon analysis workflow"
+  default_prompt: "Use $microeco-amplicon-analysis to analyze this amplicon project from imported feature table through evidence-based conclusions."

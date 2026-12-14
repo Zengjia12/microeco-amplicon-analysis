@@ -1,0 +1,569 @@
+# Basic class
+The microtable class is the basic class.
+All the other classes depend on the microtable class.
+
+```{r, out.width = "80%", fig.align="center", echo = FALSE}
+knitr::include_graphics("Images/microtable_framework.png")
+```
+
+The objects inside the rectangle with full line represent functions.
+The red rectangle means it is extremely important function.
+The dashed line denotes the key objects (input or output of functions) that deserve more attention. 
+
+
+
+## microtable class
+
+　Many tools can be used for the bioinformatic analysis of amplicon sequencing data, such as QIIME [@Caporaso_QIIME_2010], QIIME2 [@Bolyen_Reproducible_2019], 
+usearch (https://www.drive5.com/usearch/), mothur [@Schloss_Introducing_2009], 
+SILVAngs (https://ngs.arb-silva.de/silvangs/), LotuS2 [@Ozkurt_LotuS2_2022],
+and RDP (http://rdp.cme.msu.edu/).
+Although the formats of result files may vary across tools, the main contents can be generally classified into the following parts:
+(1) OTU/ASV table, i.e. the feature-sample abundance table; 
+(2) taxonomic assignment table;
+(3) representative sequences;
+(4) phylogenetic tree;
+(5) metadata. 
+It is generally useful to create a detailed sample metadata table to store all the sample information (including the environmental data).
+
+　The microtable class is the basic class and designed to store the basic data for all the downstream analysis in the microeco package.
+At least, the OTU table (i.e. feature-sample abundance table) should be provided to create microtable object.
+Thus, the microtable class can determine that the sample information table is missing and create a default sample table according to
+sample names in otu_table.
+To make the file input more convenient,
+we also build another R package file2meco (https://github.com/ChiLiubio/file2meco) to read the output files of some tools into microtable object.
+Currently, those tools/softwares include not only commonly-used QIIME [@Caporaso_QIIME_2010] and QIIME2[@Bolyen_Reproducible_2019], 
+but also several metagenomic tools, such as HUMAnN [@Franzosa_Species_2018] and kraken2 [@Wood_Improved_2019].
+In this tutorial, the data inside the package was employed to show some basic operations.
+
+
+### Prepare the example data
+
+　The example data inside the microeco package is used to show the main part of the tutorial.
+This dataset arose from 16S rRNA gene MiSeq sequencing results of wetland soils in China published by An et al. [@An_Soil_2019],
+who surveyed soil prokaryotic communities in Chinese inland wetlands (IW), 
+coastal wetland (CW) and Tibet plateau wetlands (TW) using amplicon sequencing.
+These wetlands include both saline and non-saline samples (classified for the tutorial).
+The sample information table has 4 columns: "SampleID", "Group", "Type" and "Saline".
+The column "SampleID" is same with the rownames.
+The column "Group" represents the IW, CW and TW.
+The column "Type" means the sampling region: northeastern region (NE), northwest region (NW), North China area (NC),
+middle-lower reaches of the Yangtze River (YML), southern coastal area (SC), upper reaches of the Yangtze River (YU), Qinghai-Tibet Plateau (QTP). 
+The column "Saline" denotes the saline soils and non-saline soils.
+In this dataset, the environmental factor table is separated from the sample information table.
+It is also recommended to put all the environmental data into sample information table.
+
+
+```{r, echo = TRUE}
+library(microeco)
+# load the example data; 16S rRNA gene amplicon sequencing data
+# metadata table; data.frame
+data(sample_info_16S)
+# feature table; data.frame
+data(otu_table_16S)
+# taxonomic assignment table; data.frame
+data(taxonomy_table_16S)
+# phylogenetic tree; not necessary; use for the phylogenetic analysis
+# Newick format; use read.tree function of ape package to read a tree
+data(phylo_tree_16S)
+# load the environmental data table if it is not in sample table
+data(env_data_16S)
+# use pipe operator in magrittr package
+library(magrittr)
+# fix the random number generation to make the results repeatable
+set.seed(123)
+# make the plotting background same with the tutorial
+library(ggplot2)
+theme_set(theme_bw())
+```
+
+Make sure that the data types of sample_table, otu_table and tax_table are all `data.frame` format as the following part shows.
+
+```{r, echo = TRUE}
+class(otu_table_16S)
+```
+
+```{r, echo = TRUE, eval = FALSE}
+otu_table_16S[1:5, 1:5]
+```
+
+```{r, echo = FALSE}
+pander::pander(otu_table_16S[1:5, 1:5])
+```
+
+```{r, echo = TRUE}
+class(taxonomy_table_16S)
+```
+
+```{r, echo = TRUE, eval = FALSE}
+taxonomy_table_16S[1:5, 1:3]
+```
+
+```{r, echo = FALSE}
+pander::pander(taxonomy_table_16S[1:5, 1:3])
+```
+
+Generally, users' taxonomic table has some messy information, such as NA, unidentified and unknown.
+These information can potentially influence the following taxonomic abundance calculation and other taxonomy-based analysis.
+So it is usually necessary to clean this data using the `tidy_taxonomy` function.
+Another very important result of this operation is to **unify the taxonomic prefix** automatically,
+e.g., converting D_1__ to p__ for Phylum level or adding p__ to Phylum directly if no prefix is found.
+
+
+```{r, echo = TRUE, eval = FALSE}
+# make the taxonomic information unified, very important
+taxonomy_table_16S %<>% tidy_taxonomy
+```
+
+The rownames of sample_table in microtable object (i.e. sample names) are used for selecting samples/groups in all the related operations in the package.
+Using pure number as sample names is **not recommended** in case of unknown disorder or man-made mistake.
+**Before creating microtable object, make sure that the rownames of sample information table are sample names**.
+
+
+```{r, echo = TRUE}
+class(sample_info_16S)
+```
+
+```{r, echo = TRUE, eval = FALSE}
+sample_info_16S[1:5, ]
+```
+
+```{r, echo = FALSE}
+pander::pander(sample_info_16S[1:5, ])
+```
+
+In this example, the environmental data is stored in the env_data_16S alone. 
+The user can also directly integrate those data into the sample information table.
+
+```{r, echo = TRUE}
+class(env_data_16S)
+```
+
+```{r, echo = FALSE}
+pander::pander(env_data_16S[1:5, 1:5])
+```
+
+```{r, echo = TRUE}
+class(phylo_tree_16S)
+```
+
+Then, we create an object of microtable class.
+This operation is very similar with the package phyloseq[@Mcmurdie_phyloseq_2013], but in microeco it is more brief.
+The otu_table in the microtable class must be the feature-sample format: rownames - OTU/ASV/pathway/other names; colnames - sample names.
+**The colnames in otu_table must have overlap with rownames of sample_table**.
+Otherwise, the following check can filter all the samples of otu_table because of no same sample names between otu_table and sample_table.
+
+
+```{r, echo = TRUE}
+# In R6 class, '$new' is the original method used to create a new object of class
+# If you only provide abundance table, the class can help you create a sample info table
+mt <- microtable$new(otu_table = otu_table_16S)
+class(mt)
+# generally add the metadata
+mt <- microtable$new(otu_table = otu_table_16S, sample_table = sample_info_16S)
+mt
+# Let's create a microtable object with more information
+mt <- microtable$new(sample_table = sample_info_16S, otu_table = otu_table_16S, tax_table = taxonomy_table_16S, phylo_tree = phylo_tree_16S)
+mt
+```
+
+To fully back up this original dataset (R6 class), the `clone` function should be used instead of direct assignment (https://chiliubio.github.io/microeco_tutorial/notes.html#clone-function).
+To further save the dataset to a local computer file, the `save` function should be used (https://chiliubio.github.io/microeco_tutorial/notes.html#save-function).
+
+```{r, echo = TRUE}
+mt_raw <- clone(mt)
+```
+
+
+
+### How to read your files to microtable object?
+
+The above-mentioned example data are directly loaded from microeco package.
+So the question is __how to read your data to create a microtable object?__  
+There are two ways:
+
+▲ 1. __Use file2meco package__  
+R package file2meco (https://chiliubio.github.io/microeco_tutorial/file2meco-package.html) is designed to directly read the output files of some famous tools into microtable object.
+Currently, it supports QIIME [@Caporaso_QIIME_2010], QIIME2[@Bolyen_Reproducible_2019], 
+HUMAnN [@Franzosa_Species_2018], MetaPhlAn [@Blanco_MetaPhlAn_2023], kraken2 [@Wood_Improved_2019], phyloseq [@Mcmurdie_phyloseq_2013], etc.
+Please read the tutorial of file2meco package for more detailed information (https://chiliubio.github.io/microeco_tutorial/file2meco-package.html).
+
+▲ 2. __Other cases__  
+To transform customized files to microtable object, 
+there should be two steps:  
+__I) read files to R__  
+The required format of microtable\$new parameters, __otu_table__, __sample_table__ and __tax_table__, are all the data.frame, which is the most frequently-used data format in R.
+So no matter what the format the files are, they should be first read into R with some functions, such as `read.table` and `read.csv`.
+If the user want to perform phylogenetic analysis, please also read your phylogenetic tree using `read.tree` function of ape package and 
+provide the tree to the __phylo_tree__ parameter of microtable\$new function like the above example.  
+__II) create the microtable object__  
+Then the user can create the microtable object like the operation in the last section.
+Please also see the help document of the microtable class for detailed descriptions using the following help command.
+
+```{r, echo = TRUE, eval = FALSE}
+# search the class name, not the function name
+?microtable
+# then see microtable$new()
+```
+
+### Functions in microtable class
+
+Then, we remove OTUs which are not assigned in the Kingdom "k__Archaea" or "k__Bacteria". 
+```{r, echo = TRUE}
+# use R subset function to filter taxa in tax_table
+mt$tax_table %<>% base::subset(Kingdom == "k__Archaea" | Kingdom == "k__Bacteria")
+# another way with grepl function
+mt$tax_table %<>% .[grepl("Bacteria|Archaea", .$Kingdom), ]
+mt
+```
+
+We also remove OTUs with the taxonomic assignments "mitochondria" or "chloroplast".
+
+```{r, echo = TRUE}
+# This will remove the lines containing the taxa word regardless of taxonomic ranks and ignoring word case in the tax_table.
+# So if you want to filter some taxa not considerd pollutions, please use subset like the previous operation to filter tax_table.
+mt$filter_pollution(taxa = c("mitochondria", "chloroplast"))
+mt
+```
+
+To make the OTU and sample information consistent across all files in the object, we use function `tidy_dataset` to trim the data.
+
+```{r, echo = TRUE}
+mt$tidy_dataset()
+mt
+```
+
+
+The function `save_table` can be performed to save all the basic data in microtable object to local files,
+including feature abundance, metadata, taxonomic table, phylogenetic tree and representative sequences.
+
+```{r, echo = TRUE, eval = FALSE}
+mt$save_table(dirpath = "basic_files", sep = ",")
+```
+
+
+Then, let's calculate the taxa abundance at each taxonomic rank using `cal_abund()`.
+This function **generate a list called `taxa_abund` stored in the microtable object**. 
+This list contains several data frame of the abundance information at each taxonomic rank.
+It's worth noting that the `cal_abund()` function can be used to **solve more complicated cases with special parameters**,
+such as supporting both the relative and absolute abundance calculation and selecting the partial 'taxonomic' columns.
+Those have been shown in file2meco package part (https://chiliubio.github.io/microeco_tutorial/file2meco-package.html#humann) with complex metagenomic data.
+
+```{r, echo = TRUE}
+# default parameter (rel = TRUE) denotes relative abundance
+mt$cal_abund()
+# return taxa_abund list in the object
+class(mt$taxa_abund)
+```
+
+```{r, echo = TRUE, eval = FALSE}
+# show part of the relative abundance at Phylum level
+mt$taxa_abund$Phylum[1:5, 1:5]
+```
+
+```{r, echo = FALSE}
+pander::pander(mt$taxa_abund$Phylum[1:5, 1:5])
+```
+
+
+The function `save_abund()` can be used to save the taxa abundance file to a local place easily.
+
+```{r, echo = TRUE, eval = FALSE}
+mt$save_abund(dirpath = "taxa_abund")
+```
+
+All the abundance tables can also be merged into one to be saved.
+This type of file format can be opened directly by other software, such as STAMP.
+
+```{r, echo = TRUE, eval = FALSE}
+# tab-delimited, i.e. mpa format
+mt$save_abund(merge_all = TRUE, sep = "\t", quote = FALSE)
+# remove those unclassified
+mt$save_abund(merge_all = TRUE, sep = "\t", rm_un = TRUE, rm_pattern = "__$|Sedis$", quote = FALSE)
+```
+
+
+Sometimes, to reduce the impact of sequencing depth on diversity measurements, 
+it is advisable to perform resampling to equalize the sequence numbers for each sample [@McKnight_Methodsnorm_2018].
+The function `rarefy_samples` can automatically invoke the function `tidy_dataset` before and after the rarefying process.
+The `method = 'SRS'` is available for performing rarefaction by scaling with ranked subsampling [@Beule_normalization_2020].
+The default choice is `method = 'rarefy'`.
+Note that the "rarefy" method in microtable object is a shortcut call from the "rarefy" method in the `trans_norm` class.
+For other normalization methods, 
+please refer to the section of the `trans_norm` class.
+
+
+```{r, echo = TRUE, eval = TRUE}
+# first clone the data
+mt_rarefied <- clone(mt)
+# use sample_sums to check the sequence numbers in each sample
+mt_rarefied$sample_sums() %>% range
+# As an example, use 10000 sequences in each sample
+mt_rarefied$rarefy_samples(sample.size = 10000)
+mt_rarefied$sample_sums() %>% range
+```
+
+From microeco 2.5.0, the `replace` argument of the underlying `trans_norm` class defaults to `FALSE`, so rarefaction is performed without replacement (classical rarefaction). Add `replace = TRUE` to keep the sampling-with-replacement behaviour of earlier releases.
+
+Then, let's calculate the alpha diversity.
+The result is also stored in the object microtable automatically.
+
+
+```{r, echo = TRUE}
+# If you want to add Faith's phylogenetic diversity, use PD = TRUE, this will be a little slow
+mt_rarefied$cal_alphadiv(PD = FALSE)
+# return alpha_diversity in the object
+class(mt_rarefied$alpha_diversity)
+```
+
+```{r, echo = TRUE, eval = FALSE}
+# save alpha_diversity to a directory
+mt_rarefied$save_alphadiv(dirpath = "alpha_diversity")
+```
+
+Let's go on to beta diversity with function `cal_betadiv()`.
+If method parameter is not provided, the function automatically calculates Bray-curtis, Jaccard, weighted Unifrac and unweighted unifrac matrixes [@Lozupone_UniFrac_2005].
+
+
+```{r, echo = FALSE, eval = TRUE, message = FALSE}
+invisible(mt_rarefied$cal_betadiv(unifrac = FALSE))
+```
+
+```{r, echo = TRUE, eval = FALSE}
+# unifrac = FALSE means do not calculate unifrac metric
+# require GUniFrac package installed
+mt_rarefied$cal_betadiv(unifrac = TRUE)
+# return beta_diversity list in the object
+class(mt_rarefied$beta_diversity)
+# save beta_diversity to a directory
+mt_rarefied$save_betadiv(dirpath = "beta_diversity")
+```
+
+
+### merge taxa or samples
+
+Merging taxa according to a specific taxonomic rank level of tax_table can generate a new microtable object.
+In the new microtable object, each feature in otu_table represents one taxon at the output level.
+
+```{r, echo = TRUE}
+test <- mt$merge_taxa("Genus")
+test
+```
+
+Similarly, merging samples according to a specific group of sample_table can also generate a new microtable object.
+
+```{r, echo = TRUE}
+test <- mt$merge_samples("Group")
+test
+```
+
+
+### subset of samples
+
+We do not provide a special function to filter samples in microtable object, as we think it is redundant.
+**We recommend manipulating the `sample_table` in microtable object directly.**
+For example, if the user want to extract samples, please do like this: 
+
+```{r, echo = TRUE, eval = TRUE}
+# remember first clone the whole dataset
+# see https://chiliubio.github.io/microeco_tutorial/notes.html#clone-function
+group_CW <- clone(mt)
+# select 'CW'
+group_CW$sample_table <- subset(group_CW$sample_table, Group == "CW")
+# or: group_CW$sample_table <- subset(group_CW$sample_table, grepl("CW", Group))
+# trim all the data
+group_CW$tidy_dataset()
+group_CW
+```
+
+
+### subset of taxa
+
+Similar with above operation, **subset of features can be achieved by manipulating the `tax_table` or `otu_table` in microtable object directly.**
+
+```{r, echo = TRUE, eval = TRUE}
+# extracting OTU data by manipulating tax_table
+proteo <- clone(mt)
+proteo$tax_table <- subset(proteo$tax_table, Phylum == "p__Proteobacteria")
+# or: proteo$tax_table <- subset(proteo$tax_table, grepl("Proteobacteria", Phylum))
+proteo$tidy_dataset()
+proteo
+# proteo is a new microtable object with all OTUs coming from phylum Proteobacteria
+# beta diversity dissimilarity for Proteobacteria
+proteo$cal_betadiv()
+```
+
+
+```{r, echo = TRUE, eval = FALSE}
+# extracting OTU data by manipulating otu_table
+test <- clone(mt)
+test$otu_table <- test$otu_table[c("OTU_32", "OTU_50", "OTU_1"), ]
+test$tidy_dataset()
+test
+```
+
+
+
+### add ASV/OTU to tax_table
+
+The function `add_rownames2tax` can add the row names of `tax_table` as the last column of `tax_table` directly.
+This operation is very useful in some analysis, 
+e.g., the visualization of the OTUs/ASVs with the relative abundance.
+
+
+```{r, echo = TRUE, eval = FALSE}
+test <- clone(mt)
+ncol(test$tax_table)
+test$add_rownames2tax(use_name = "OTU")
+ncol(test$tax_table)
+```
+
+```{r, echo = TRUE, eval = FALSE}
+test <- clone(mt)
+test$add_rownames2tax("ASV")
+# then we can calculate the relative abundance of ASV
+# for all taxonomic levels like commonly operation
+test$cal_abund()
+View(test$taxa_abund$ASV)
+# only ASV level
+test$cal_abund(select_cols = "ASV")
+View(test$taxa_abund$ASV)
+```
+
+### filter the features with low abundance/occurrence frequency
+
+The `filter_taxa` function can be applied to filter the features with low abundance or occurrence frequency when needed.
+For other operations on the features, please directly manipulate the otu_table of your microtable object.
+
+```{r, echo = TRUE, eval = FALSE}
+# It is better to have a backup before filtering features
+test <- clone(mt)
+# In this example, the relative abundance threshold is 0.0001
+# occurrence frequency 0.1; 10% samples should have the target features
+test$filter_taxa(rel_abund = 0.0001, freq = 0.1)
+test
+```
+
+
+### Other examples
+
+In microtable$new, if auto_tidy = TRUE, the function can automatically use `tidy_dataset` to make all files uniform.
+Then, all other functions in microtable will also do this. But if the user changes the file in microtable object,
+the class can not recognize this modification, the user should use `tidy_dataset` function to manually trim the microtable object.
+
+```{r, echo = TRUE, eval = TRUE}
+test <- microtable$new(sample_table = sample_info_16S[1:40, ], otu_table = otu_table_16S, auto_tidy = FALSE)
+test
+test1 <- microtable$new(sample_table = sample_info_16S[1:40, ], otu_table = otu_table_16S, auto_tidy = TRUE)
+test1
+test1$sample_table %<>% .[1:10, ]
+test1
+test1$tidy_dataset()
+test1
+```
+
+The phylogenetic tree can be read with `read.tree` function in ape package.
+
+```{r, echo = TRUE, eval = FALSE}
+# use the example data rep_phylo.tre in file2meco package https://chiliubio.github.io/microeco_tutorial/file2meco-package.html#qiime
+phylo_file_path <- system.file("extdata", "rep_phylo.tre", package="file2meco")
+tree <- ape::read.tree(phylo_file_path)
+```
+
+Other functions and examples are listed here.
+
+```{r, echo = TRUE, eval = FALSE}
+# clone a complete dataset
+test <- clone(mt)
+
+# rename features in all the files of microtable object
+test$rename_taxa(newname_prefix = "new_name_")
+rownames(test$otu_table)[1:5]
+rownames(test$tax_table)[1:5]
+
+# sum the abundance for each taxon
+test$taxa_sums()
+
+# output sample names of microtable object
+test$sample_names()[1:5]
+
+# output taxa names of microtable object
+test$taxa_names()[1:5]
+```
+
+
+### Key points
+
+  + sample_table: rownames of sample_table must be sample names used
+  + otu_table: rownames must be feature names; colnames must be sample names
+  + `microtable` class: creating microtable object requires at least one file input (otu_table)
+  + `tidy_taxonomy()`: necessary to make taxonomic table have unified format
+  + `tidy_dataset()`: necessary to trim files in microtable object
+  + `add_rownames2tax()`: add the rownames of tax_table as the last column of tax_table
+  + `cal_abund()`: powerful and flexible to cope with complex cases in tax_table, see the parameters
+  + taxa_abund: taxa_abund is a list stored in microtable object and have several data frame
+  + beta_diversity: beta_diversity is a list stored in microtable object and have several distance matrix
+
+
+
+
+## trans_norm class
+
+The ASV/OTU data generated by amplicon sequencing have several issues that need to be considered, including sequencing depth, compositional effect, and sparsity.  
+How to normalize the data usually depends on the following analysis content.
+The `trans_norm` class in the microeco package (>= 1.6.0) provides several data normalization approaches for the microtable object.
+Current available methods include rarefaction, centered log-ratio (CLR) [@Aitchison_book_1986; @Greenacre_Compositional_2021], 
+robust centered log-ratio (RCLR) [@Martino_Novel_2019], 
+total sum scaling (TSS, also known as Proportion),
+median ratio of counts relative to geometric mean (DESeq2) [@Love_Moderated_2014], 
+trimmed mean of M-values (TMM) [@Robinson_scaling_2010], relative log expression (RLE),
+cumulative sum scaling (CSS) [@Paulson_Differential_2013], 
+geometric mean of pairwise ratios (GMPR) [@Chen_GMPR_2018], 
+and Wrench [@Kumar_Analysis_2018].
+The transformation methods `sqrt` (square root) and `log10` (base-10 logarithm) are also available; `log10` is equivalent to `method = "log"` with `logbase = 10`.
+The rarefaction method used here is exactly the same as the `rarefy_samples` function in the previous `microtable` chapter, 
+in which using resampling was to conveniently connect with the calculation of diversity.
+TSS/CLR/RCLR are also recommended in some beta diversity analysis by some researchers.
+CLR and RCLR are specifically designed for compositional effects.
+The relative abundance calculated using `cal_abund` as demonstrated in the previous chapter also falls under TSS. 
+The relative abundance values (ranging from 0 to 1) are commonly used for visualization or differential abundance test at high taxonomic levels (e.g., Genus and Phylum).
+Other normalization methods are mainly developed for differential abundance analysis of ASVs/OTUs, 
+considering compositional effects and sequencing depth issues. [@Swift_reviewnorm_2022].
+The format of output is same with the input.
+For the details and references of the approaches, please refer to the help document of the class with the command `?trans_norm`.
+
+
+
+```{r, echo = TRUE, eval = FALSE}
+tmp <- trans_norm$new(dataset = mt)
+```
+
+```{r, echo = TRUE, eval = FALSE}
+# rarefaction
+# from microeco 2.5.0, replace defaults to FALSE (classical rarefaction without replacement)
+mt_rarefied <- tmp$norm(method = "rarefy", sample.size = 10000)
+```
+
+```{r, echo = TRUE, eval = FALSE}
+# Centered log-ratio normalization
+mt_clr <- tmp$norm(method = "clr")
+# Robust centered log-ratio normalization
+mt_rclr <- tmp$norm(method = "rclr")
+```
+
+```{r, echo = TRUE, eval = FALSE}
+# Total sum scaling, dividing counts by the sequencing depth
+mt_TSS <- tmp$norm(method = "TSS")
+```
+
+
+```{r, echo = TRUE, eval = FALSE}
+# Geometric mean of pairwise ratios
+mt_GMPR <- tmp$norm(method = "GMPR")
+# Cumulative sum scaling normalization
+mt_CSS <- tmp$norm(method = "CSS")
+```
+
+
+
+
